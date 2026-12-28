@@ -8,46 +8,47 @@ import {
   ShieldAlert,
   X,
 } from 'lucide-react';
+import { useRef } from 'react';
+import { useModalFocusTrap } from '../ui/useModalFocusTrap.ts';
+import type { NavItemId } from './navigation.ts';
+import { NAV_ITEM_CONFIGS } from './navigation.ts';
 
-export type NavItemId =
-  | 'overview'
-  | 'financial-performance'
-  | 'company-timeline'
-  | 'data-quality'
-  | 'filing-explorer';
-
-export interface NavItem {
-  readonly id: NavItemId;
-  readonly label: string;
-  readonly icon: LucideIcon;
-}
-
-const NAV_ITEMS: readonly NavItem[] = [
-  { id: 'overview', label: 'Overview', icon: LayoutDashboard },
-  {
-    id: 'financial-performance',
-    label: 'Financial Performance',
-    icon: BarChart3,
-  },
-  { id: 'company-timeline', label: 'Company Timeline', icon: Clock3 },
-  { id: 'data-quality', label: 'Data Quality', icon: ShieldAlert },
-  { id: 'filing-explorer', label: 'Filing Explorer', icon: FileSearch },
-];
+const NAV_ICONS: Record<NavItemId, LucideIcon> = {
+  overview: LayoutDashboard,
+  'financial-performance': BarChart3,
+  'company-timeline': Clock3,
+  'data-quality': ShieldAlert,
+  'filing-explorer': FileSearch,
+};
 
 export interface SidebarProps {
   readonly activeItem: NavItemId;
   readonly onSelectItem: (item: NavItemId) => void;
   readonly mobileOpen: boolean;
   readonly onCloseMobile: () => void;
+  readonly sourceMode?: 'sample' | 'uploaded';
+  readonly uploadedFileName?: string;
 }
 
-/** Dark navy primary navigation sidebar with responsive mobile drawer support. */
+/** Dark navy primary navigation sidebar with accessible mobile drawer focus management. */
 export function Sidebar({
   activeItem,
   onSelectItem,
   mobileOpen,
   onCloseMobile,
+  sourceMode = 'sample',
+  uploadedFileName,
 }: SidebarProps) {
+  const sidebarRef = useRef<HTMLElement>(null);
+  const closeButtonRef = useRef<HTMLButtonElement>(null);
+
+  useModalFocusTrap({
+    open: mobileOpen,
+    containerRef: sidebarRef,
+    initialFocusRef: closeButtonRef,
+    onEscape: onCloseMobile,
+  });
+
   const handleSelect = (id: NavItemId) => {
     onSelectItem(id);
     onCloseMobile();
@@ -64,8 +65,10 @@ export function Sidebar({
       )}
 
       <aside
-        className={`fixed inset-y-0 left-0 z-40 flex w-64 shrink-0 flex-col bg-slate-900 text-slate-100 transition-transform duration-200 lg:static lg:translate-x-0 ${
-          mobileOpen ? 'translate-x-0' : '-translate-x-full'
+        ref={sidebarRef}
+        id="primary-navigation-drawer"
+        className={`fixed inset-y-0 left-0 z-40 flex w-64 max-w-[85vw] shrink-0 flex-col bg-slate-900 text-slate-100 transition-transform duration-200 motion-reduce:transition-none lg:visible lg:static lg:max-w-none lg:translate-x-0 ${
+          mobileOpen ? 'visible translate-x-0' : 'invisible -translate-x-full'
         }`}
         aria-label="Primary navigation"
       >
@@ -78,34 +81,36 @@ export function Sidebar({
               <p className="text-sm font-semibold tracking-tight text-white">
                 FileStory
               </p>
-              <p className="text-[11px] leading-tight text-slate-400">
+              <p className="text-[11px] leading-tight text-slate-300">
                 Financial Intelligence
               </p>
             </div>
           </div>
 
           <button
+            ref={closeButtonRef}
             type="button"
             onClick={onCloseMobile}
-            className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-800 hover:text-white lg:hidden"
+            className="rounded-lg p-1.5 text-slate-300 hover:bg-slate-800 hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-400 lg:hidden"
             aria-label="Close navigation menu"
           >
             <X className="h-4 w-4" aria-hidden="true" />
           </button>
         </div>
 
-        <nav className="flex-1 space-y-1 px-3 py-4">
-          {NAV_ITEMS.map(({ id, label, icon: Icon }) => {
+        <nav className="flex-1 space-y-1 overflow-y-auto px-3 py-4" aria-label="Dashboard sections">
+          {NAV_ITEM_CONFIGS.map(({ id, label }) => {
+            const Icon = NAV_ICONS[id];
             const isActive = id === activeItem;
             return (
               <button
                 key={id}
                 type="button"
                 onClick={() => handleSelect(id)}
-                className={`flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm font-medium transition-colors ${
+                className={`flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-400 ${
                   isActive
                     ? 'bg-blue-600 text-white'
-                    : 'text-slate-300 hover:bg-slate-800 hover:text-white'
+                    : 'text-slate-200 hover:bg-slate-800 hover:text-white'
                 }`}
                 aria-current={isActive ? 'page' : undefined}
               >
@@ -117,9 +122,16 @@ export function Sidebar({
         </nav>
 
         <div className="border-t border-slate-800 px-5 py-4">
-          <p className="text-xs font-medium text-slate-300">Sample Data Mode</p>
-          <p className="mt-0.5 text-[11px] leading-relaxed text-slate-400">
-            Deterministic analysis from bundled sample filings. Upload coming later.
+          <p className="text-xs font-medium text-slate-200">
+            {sourceMode === 'uploaded' ? 'Uploaded File Mode' : 'Sample Data Mode'}
+          </p>
+          <p
+            className="mt-0.5 truncate text-[11px] leading-relaxed text-slate-300"
+            title={uploadedFileName}
+          >
+            {sourceMode === 'uploaded' && uploadedFileName
+              ? `Local file: ${uploadedFileName}`
+              : 'Processed locally in your browser.'}
           </p>
         </div>
       </aside>

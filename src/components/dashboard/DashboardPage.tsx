@@ -3,28 +3,60 @@ import {
   AlertCircle,
   AlertTriangle,
   ArrowUpRight,
-  FileSearch,
+  Loader2,
   Percent,
   TrendingDown,
   TrendingUp,
   Wallet,
 } from 'lucide-react';
+import { lazy, Suspense } from 'react';
 import type { DashboardData, DashboardDataResult, DashboardLoadError } from '../../data/dashboardData.ts';
-import type { NavItemId } from '../layout/Sidebar.tsx';
+import type { DatasetSource } from '../../data/uploadParser.ts';
+import type { StorySection } from '../../storytelling/types.ts';
+import type { NavItemId } from '../layout/navigation.ts';
 import { Badge } from '../ui/Badge.tsx';
+import { CompanyTimelineView } from './CompanyTimelineView.tsx';
 import { DataQualityCard } from './DataQualityCard.tsx';
 import { ExecutiveSummaryCard } from './ExecutiveSummaryCard.tsx';
+import { FilingExplorerView } from './FilingExplorerView.tsx';
 import type { KpiIconId } from './kpiViewModels.ts';
 import { buildKpiViewModels } from './kpiViewModels.ts';
 import { MetricCard } from './MetricCard.tsx';
-import { ProfitabilityChartCard } from './ProfitabilityChartCard.tsx';
-import { RevenueChartCard } from './RevenueChartCard.tsx';
 import { SectionCard } from './SectionCard.tsx';
 import { TurningPointsCard } from './TurningPointsCard.tsx';
+
+const RevenueChartCard = lazy(() =>
+  import('./RevenueChartCard.tsx').then((module) => ({
+    default: module.RevenueChartCard,
+  })),
+);
+
+const ProfitabilityChartCard = lazy(() =>
+  import('./ProfitabilityChartCard.tsx').then((module) => ({
+    default: module.ProfitabilityChartCard,
+  })),
+);
+
+function ChartLoadingCard({ title }: { readonly title: string }) {
+  return (
+    <SectionCard title={title} description="Loading interactive chart…">
+      <div
+        role="status"
+        aria-live="polite"
+        className="flex h-64 w-full flex-col items-center justify-center rounded-lg border border-dashed border-slate-200 bg-slate-50 text-xs text-slate-600 sm:h-72"
+      >
+        <Loader2 className="h-5 w-5 animate-spin text-blue-600" aria-hidden="true" />
+        <span className="mt-2">Preparing {title.toLowerCase()}…</span>
+      </div>
+    </SectionCard>
+  );
+}
 
 export interface DashboardPageProps {
   readonly activeSection: NavItemId;
   readonly dashboardResult: DashboardDataResult;
+  readonly activeSource: DatasetSource;
+  readonly datasetRevision: number;
 }
 
 const KPI_ICONS: Record<KpiIconId, LucideIcon> = {
@@ -34,24 +66,6 @@ const KPI_ICONS: Record<KpiIconId, LucideIcon> = {
   margin: Percent,
   growth: ArrowUpRight,
   warning: AlertTriangle,
-};
-
-const PLACEHOLDER_SECTION_COPY: Record<
-  'company-timeline' | 'filing-explorer',
-  { readonly title: string; readonly description: string; readonly note: string }
-> = {
-  'company-timeline': {
-    title: 'Company Timeline',
-    description:
-      'Placeholder view for chronological corporate and financial filings.',
-    note: 'Full chronological event filtering and timeline view will be implemented in a later stage.',
-  },
-  'filing-explorer': {
-    title: 'Filing Explorer',
-    description:
-      'Placeholder view for inspecting normalized records alongside raw JSON.',
-    note: 'Search, filtering, and raw-vs-normalized record comparison will be added in a later stage.',
-  },
 };
 
 function ErrorStateView({ error }: { readonly error: DashboardLoadError }) {
@@ -75,7 +89,7 @@ function ErrorStateView({ error }: { readonly error: DashboardLoadError }) {
                 className="rounded-lg border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs text-slate-700"
               >
                 <span className="font-mono font-semibold text-slate-900">{err.path}</span>
-                <span className="mx-1.5 text-slate-400">·</span>
+                <span className="mx-1.5 text-slate-500">·</span>
                 <span>{err.message}</span>
               </li>
             ))}
@@ -86,7 +100,58 @@ function ErrorStateView({ error }: { readonly error: DashboardLoadError }) {
   );
 }
 
-function OverviewContent({ data }: { readonly data: DashboardData }) {
+function StoryClaimsSectionCard({ section }: { readonly section: StorySection }) {
+  return (
+    <SectionCard title={section.title} description={section.summary}>
+      {section.claims.length === 0 ? (
+        <p className="text-sm text-slate-600">No narrative observations available.</p>
+      ) : (
+        <ul className="space-y-3">
+          {section.claims.map((claim) => (
+            <li
+              key={claim.id}
+              className={`rounded-lg border p-3.5 ${
+                claim.kind === 'caveat'
+                  ? 'border-amber-200 bg-amber-50/50'
+                  : 'border-slate-200 bg-white'
+              }`}
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="text-sm font-semibold text-slate-900">{claim.headline}</h3>
+                <Badge
+                  variant={
+                    claim.kind === 'caveat'
+                      ? 'warning'
+                      : claim.kind === 'interpretation'
+                        ? 'primary'
+                        : 'positive'
+                  }
+                >
+                  {claim.kind === 'caveat'
+                    ? 'Caveat'
+                    : claim.kind === 'interpretation'
+                      ? 'Reading'
+                      : 'Fact'}
+                </Badge>
+              </div>
+              <p className="mt-1.5 text-xs leading-relaxed text-slate-600 sm:text-sm">
+                {claim.text}
+              </p>
+            </li>
+          ))}
+        </ul>
+      )}
+    </SectionCard>
+  );
+}
+
+function OverviewContent({
+  data,
+  activeSource,
+}: {
+  readonly data: DashboardData;
+  readonly activeSource: DatasetSource;
+}) {
   const kpiCards = buildKpiViewModels(data);
 
   return (
@@ -96,7 +161,7 @@ function OverviewContent({ data }: { readonly data: DashboardData }) {
           <h2 className="text-xl font-semibold tracking-tight text-slate-900">
             Dashboard Overview
           </h2>
-          <p className="mt-1 text-sm text-slate-500">
+          <p className="mt-1 text-sm text-slate-600">
             {data.metrics.summary.reportedYears} of {data.metrics.summary.totalYears}{' '}
             financial years reported ({data.story.periodRange ?? 'period unavailable'})
             {data.metrics.summary.missingYears.length > 0
@@ -107,7 +172,9 @@ function OverviewContent({ data }: { readonly data: DashboardData }) {
               : ''}
           </p>
         </div>
-        <Badge variant="primary">Stage 6.2 · Sample Dataset</Badge>
+        <Badge variant={activeSource.kind === 'uploaded' ? 'positive' : 'primary'}>
+          {activeSource.kind === 'uploaded' ? 'Uploaded Dataset' : 'Sample Dataset'}
+        </Badge>
       </div>
 
       {/* Four KPI cards */}
@@ -135,19 +202,23 @@ function OverviewContent({ data }: { readonly data: DashboardData }) {
       {/* Executive Summary */}
       <ExecutiveSummaryCard story={data.story} />
 
-      {/* Revenue and Profitability Recharts visualizations */}
+      {/* Revenue and Profitability Recharts visualizations (lazy-loaded) */}
       <section
         aria-label="Financial performance charts"
         className="grid grid-cols-1 gap-6 lg:grid-cols-2"
       >
-        <RevenueChartCard
-          metrics={data.metrics}
-          timeline={data.normalized.accountsTimeline}
-        />
-        <ProfitabilityChartCard
-          metrics={data.metrics}
-          timeline={data.normalized.accountsTimeline}
-        />
+        <Suspense fallback={<ChartLoadingCard title="Revenue Trend" />}>
+          <RevenueChartCard
+            metrics={data.metrics}
+            timeline={data.normalized.accountsTimeline}
+          />
+        </Suspense>
+        <Suspense fallback={<ChartLoadingCard title="Profitability Trend" />}>
+          <ProfitabilityChartCard
+            metrics={data.metrics}
+            timeline={data.normalized.accountsTimeline}
+          />
+        </Suspense>
       </section>
 
       {/* Turning points & Data quality (including filing-level warnings) */}
@@ -163,10 +234,12 @@ function OverviewContent({ data }: { readonly data: DashboardData }) {
   );
 }
 
-/** Primary dashboard view wired to the validated FileStory pipeline. */
+/** Primary dashboard view wired to all five FileStory sections. */
 export function DashboardPage({
   activeSection,
   dashboardResult,
+  activeSource,
+  datasetRevision,
 }: DashboardPageProps) {
   if (!dashboardResult.ok) {
     return <ErrorStateView error={dashboardResult.error} />;
@@ -174,93 +247,82 @@ export function DashboardPage({
 
   const { data } = dashboardResult;
 
-  if (activeSection === 'overview') {
-    return <OverviewContent data={data} />;
-  }
+  switch (activeSection) {
+    case 'overview':
+      return <OverviewContent data={data} activeSource={activeSource} />;
 
-  if (activeSection === 'financial-performance') {
-    return (
-      <div className="space-y-6">
-        <div className="flex flex-wrap items-end justify-between gap-3">
-          <div>
-            <h2 className="text-xl font-semibold tracking-tight text-slate-900">
-              Financial Performance
-            </h2>
-            <p className="mt-1 text-sm text-slate-500">
-              Normalized annual revenue and net profit/loss in ₹ lakhs ({data.story.periodRange ?? 'period unavailable'}).
-            </p>
+    case 'financial-performance':
+      return (
+        <div className="space-y-6">
+          <div className="flex flex-wrap items-end justify-between gap-3">
+            <div>
+              <h2 className="text-xl font-semibold tracking-tight text-slate-900">
+                Financial Performance
+              </h2>
+              <p className="mt-1 text-sm text-slate-600">
+                Normalized annual revenue, profitability, and year-over-year narrative in ₹
+                lakhs ({data.story.periodRange ?? 'period unavailable'}).
+              </p>
+            </div>
+            <Badge variant="primary">₹ lakhs</Badge>
           </div>
-          <Badge variant="primary">₹ lakhs</Badge>
-        </div>
 
-        <section
-          aria-label="Financial performance charts"
-          className="grid grid-cols-1 gap-6 lg:grid-cols-2"
-        >
-          <RevenueChartCard
+          <section
+            aria-label="Financial performance charts"
+            className="grid grid-cols-1 gap-6 lg:grid-cols-2"
+          >
+            <Suspense fallback={<ChartLoadingCard title="Revenue Trend" />}>
+              <RevenueChartCard
+                metrics={data.metrics}
+                timeline={data.normalized.accountsTimeline}
+              />
+            </Suspense>
+            <Suspense fallback={<ChartLoadingCard title="Profitability Trend" />}>
+              <ProfitabilityChartCard
+                metrics={data.metrics}
+                timeline={data.normalized.accountsTimeline}
+              />
+            </Suspense>
+          </section>
+
+          <section
+            aria-label="Revenue and profitability narratives"
+            className="grid grid-cols-1 gap-6 lg:grid-cols-2"
+          >
+            <StoryClaimsSectionCard section={data.story.revenueStory} />
+            <StoryClaimsSectionCard section={data.story.profitabilityStory} />
+          </section>
+        </div>
+      );
+
+    case 'company-timeline':
+      return <CompanyTimelineView key={datasetRevision} normalized={data.normalized} />;
+
+    case 'data-quality':
+      return (
+        <div className="space-y-6">
+          <div className="flex flex-wrap items-end justify-between gap-3">
+            <div>
+              <h2 className="text-xl font-semibold tracking-tight text-slate-900">
+                Data Quality
+              </h2>
+              <p className="mt-1 text-sm text-slate-600">
+                Confirmed data issues, potential anomalies, revisions, and filing-level
+                audit warnings.
+              </p>
+            </div>
+            <Badge variant="warning">Audit View</Badge>
+          </div>
+
+          <DataQualityCard
+            section={data.story.dataQualityAndCautions}
             metrics={data.metrics}
-            timeline={data.normalized.accountsTimeline}
+            filingLevelIssues={data.filingLevelIssues}
           />
-          <ProfitabilityChartCard
-            metrics={data.metrics}
-            timeline={data.normalized.accountsTimeline}
-          />
-        </section>
-      </div>
-    );
+        </div>
+      );
+
+    case 'filing-explorer':
+      return <FilingExplorerView key={datasetRevision} normalized={data.normalized} />;
   }
-
-  if (activeSection === 'data-quality') {
-    return (
-      <div className="space-y-6">
-        <div className="flex flex-wrap items-end justify-between gap-3">
-          <div>
-            <h2 className="text-xl font-semibold tracking-tight text-slate-900">
-              Data Quality
-            </h2>
-            <p className="mt-1 text-sm text-slate-500">
-              Confirmed data issues, potential anomalies, revisions, and filing-level audit warnings.
-            </p>
-          </div>
-          <Badge variant="warning">Audit View</Badge>
-        </div>
-
-        <DataQualityCard
-          section={data.story.dataQualityAndCautions}
-          metrics={data.metrics}
-          filingLevelIssues={data.filingLevelIssues}
-        />
-      </div>
-    );
-  }
-
-  const copy = PLACEHOLDER_SECTION_COPY[activeSection];
-
-  return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h2 className="text-xl font-semibold tracking-tight text-slate-900">
-            {copy.title}
-          </h2>
-          <p className="mt-1 text-sm text-slate-500">{copy.description}</p>
-        </div>
-        <Badge variant="neutral">Placeholder View</Badge>
-      </div>
-
-      <SectionCard title={copy.title} description={copy.description}>
-        <div className="flex min-h-72 flex-col items-center justify-center rounded-lg border border-dashed border-slate-300 bg-slate-50 px-6 text-center">
-          <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-blue-50 text-blue-600">
-            <FileSearch className="h-5 w-5" aria-hidden="true" />
-          </div>
-          <p className="mt-4 text-sm font-medium text-slate-800">
-            {copy.title} section placeholder
-          </p>
-          <p className="mt-1 max-w-md text-xs leading-relaxed text-slate-500">
-            {copy.note}
-          </p>
-        </div>
-      </SectionCard>
-    </div>
-  );
 }

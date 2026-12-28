@@ -272,7 +272,7 @@ export function DataQualityCard({
                         </span>
                       )}
                       {issue.affectedSourceIndices.length > 0 && (
-                        <span className="font-mono text-slate-400">
+                        <span className="font-mono text-slate-600">
                           sourceIndex: [{issue.affectedSourceIndices.join(', ')}]
                         </span>
                       )}

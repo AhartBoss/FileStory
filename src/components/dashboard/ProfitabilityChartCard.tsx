@@ -1,10 +1,10 @@
 import { AlertTriangle, TrendingUp } from 'lucide-react';
+import { useId } from 'react';
 import {
   Bar,
   BarChart,
   CartesianGrid,
   Cell,
-  ReferenceArea,
   ReferenceLine,
   ResponsiveContainer,
   Tooltip,
@@ -139,6 +139,7 @@ export function ProfitabilityChartCard({
   metrics,
   timeline,
 }: ProfitabilityChartCardProps) {
+  const descriptionId = useId();
   const yearsByFy = new Map<string, FinancialYearMetrics>();
   for (const year of metrics.years) {
     yearsByFy.set(year.financialYear, year);
@@ -189,24 +190,28 @@ export function ProfitabilityChartCard({
         </div>
       ) : (
         <div className="space-y-4">
+          <p id={descriptionId} className="sr-only">
+            Profitability bar chart in INR lakhs across {data.length} financial years with a zero
+            reference line.{' '}
+            {lossPoints.length > 0
+              ? `Loss years below zero: ${lossPoints.map((point) => `FY ${point.financialYear} (${formatInrLakhs(point.valueInr)})`).join(', ')}. `
+              : ''}
+            {missingPoints.length > 0
+              ? `Missing filings left blank: ${missingPoints.map((point) => `FY ${point.financialYear}`).join(', ')}. `
+              : ''}
+            {flaggedPoints.length > 0
+              ? `Flagged unit-mismatch values preserved unchanged: ${flaggedPoints.map((point) => `FY ${point.financialYear} (${formatInrLakhs(point.valueInr)})`).join(', ')}.`
+              : ''}
+          </p>
           <div
-            className="h-72 w-full min-w-0"
+            className="h-64 w-full min-w-0 sm:h-72"
             role="img"
             aria-label="Profitability bar chart in INR lakhs with zero reference line"
+            aria-describedby={descriptionId}
           >
             <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={data} margin={{ top: 20, right: 20, left: 8, bottom: 8 }}>
+              <BarChart data={data} margin={{ top: 20, right: 16, left: 4, bottom: 8 }}>
                 <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" vertical={false} />
-
-                {missingPoints.map((point) => (
-                  <ReferenceArea
-                    key={`gap-area-${point.financialYear}`}
-                    x1={point.fyShort}
-                    x2={point.fyShort}
-                    fill="#f1f5f9"
-                    fillOpacity={0.9}
-                  />
-                ))}
 
                 {missingPoints.map((point) => (
                   <ReferenceLine
@@ -217,8 +222,9 @@ export function ProfitabilityChartCard({
                     label={{
                       value: 'Missing',
                       position: 'insideTop',
+                      offset: 4,
                       fill: '#64748b',
-                      fontSize: 10,
+                      fontSize: 9,
                       fontWeight: 500,
                     }}
                   />
@@ -232,12 +238,14 @@ export function ProfitabilityChartCard({
                   axisLine={{ stroke: '#cbd5e1' }}
                   tickLine={false}
                   tickMargin={8}
+                  minTickGap={10}
+                  padding={{ left: 8, right: 8 }}
                 />
                 <YAxis
                   tick={{ fill: '#475569', fontSize: 11 }}
                   axisLine={false}
                   tickLine={false}
-                  width={68}
+                  width={58}
                   tickFormatter={formatLakhsAxisTick}
                 />
                 <Tooltip content={<ProfitTooltip />} cursor={{ fill: 'rgba(148, 163, 184, 0.12)' }} />

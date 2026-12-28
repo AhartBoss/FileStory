@@ -382,6 +382,14 @@ export function validateDataset(
 
   validateRequiredString(input, 'note', 'note', errors);
   validateRequiredString(input, 'company', 'company', errors);
+  if (typeof input.company === 'string' && input.company.trim().length === 0) {
+    errors.push({
+      path: 'company',
+      code: 'MISSING_REQUIRED_FIELD',
+      message: 'Company name cannot be empty. Provide a non-empty "company" string.',
+      receivedValue: input.company,
+    });
+  }
 
   if (!hasOwn(input, 'filings') || input.filings === undefined) {
     pushMissingFieldError(errors, 'filings', 'filings', undefined);

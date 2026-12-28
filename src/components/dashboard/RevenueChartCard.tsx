@@ -1,9 +1,9 @@
 import { AlertTriangle, BarChart3 } from 'lucide-react';
+import { useId } from 'react';
 import {
   CartesianGrid,
   Line,
   LineChart,
-  ReferenceArea,
   ReferenceLine,
   ResponsiveContainer,
   Tooltip,
@@ -168,6 +168,7 @@ function RevenueTooltip({ active, payload }: CustomTooltipProps) {
 
 /** Responsive Revenue trend visualization in INR lakhs preserving missing gaps and anomaly warnings. */
 export function RevenueChartCard({ metrics, timeline }: RevenueChartCardProps) {
+  const descriptionId = useId();
   const timelineByFy = new Map<string, AccountsTimelineEntry>();
   for (const entry of timeline) {
     timelineByFy.set(entry.financialYear, entry);
@@ -211,20 +212,28 @@ export function RevenueChartCard({ metrics, timeline }: RevenueChartCardProps) {
         </div>
       ) : (
         <div className="space-y-4">
-          <div className="h-72 w-full min-w-0" role="img" aria-label="Revenue trend chart in INR lakhs">
+          <p id={descriptionId} className="sr-only">
+            Revenue trend in INR lakhs across {data.length} financial years
+            {data.length > 0
+              ? ` from FY ${data[0].financialYear} to FY ${data[data.length - 1].financialYear}`
+              : ''}
+            .{' '}
+            {missingPoints.length > 0
+              ? `Missing filings left blank: ${missingPoints.map((point) => `FY ${point.financialYear}`).join(', ')}. `
+              : ''}
+            {flaggedPoints.length > 0
+              ? `Flagged unit-mismatch values preserved unchanged: ${flaggedPoints.map((point) => `FY ${point.financialYear} (${formatInrLakhs(point.valueInr)})`).join(', ')}.`
+              : ''}
+          </p>
+          <div
+            className="h-64 w-full min-w-0 sm:h-72"
+            role="img"
+            aria-label="Revenue trend chart in INR lakhs"
+            aria-describedby={descriptionId}
+          >
             <ResponsiveContainer width="100%" height="100%">
-              <LineChart data={data} margin={{ top: 20, right: 20, left: 8, bottom: 8 }}>
+              <LineChart data={data} margin={{ top: 20, right: 16, left: 4, bottom: 8 }}>
                 <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" vertical={false} />
-
-                {missingPoints.map((point) => (
-                  <ReferenceArea
-                    key={`gap-area-${point.financialYear}`}
-                    x1={point.fyShort}
-                    x2={point.fyShort}
-                    fill="#f1f5f9"
-                    fillOpacity={0.9}
-                  />
-                ))}
 
                 {missingPoints.map((point) => (
                   <ReferenceLine
@@ -235,8 +244,9 @@ export function RevenueChartCard({ metrics, timeline }: RevenueChartCardProps) {
                     label={{
                       value: 'Missing',
                       position: 'insideTop',
+                      offset: 4,
                       fill: '#64748b',
-                      fontSize: 10,
+                      fontSize: 9,
                       fontWeight: 500,
                     }}
                   />
@@ -248,12 +258,14 @@ export function RevenueChartCard({ metrics, timeline }: RevenueChartCardProps) {
                   axisLine={{ stroke: '#cbd5e1' }}
                   tickLine={false}
                   tickMargin={8}
+                  minTickGap={10}
+                  padding={{ left: 8, right: 8 }}
                 />
                 <YAxis
                   tick={{ fill: '#475569', fontSize: 11 }}
                   axisLine={false}
                   tickLine={false}
-                  width={68}
+                  width={58}
                   tickFormatter={formatLakhsAxisTick}
                 />
                 <Tooltip content={<RevenueTooltip />} />

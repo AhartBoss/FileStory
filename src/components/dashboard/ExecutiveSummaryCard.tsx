@@ -92,7 +92,7 @@ export function ExecutiveSummaryCard({ story }: ExecutiveSummaryCardProps) {
 
                 {claim.evidence.filingIds.length > 0 && (
                   <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
-                    <span className="text-[11px] font-medium text-slate-400">
+                    <span className="text-[11px] font-medium text-slate-600">
                       Evidence filings:
                     </span>
                     {claim.evidence.filingIds.map((filingId) => (
